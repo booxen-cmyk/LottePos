@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>공항 POS 엑셀 추출·가공기 (Supabase 연동형)</title>
+<!-- SheetJS (브라우저 내 POS .xls/.xlsx 파싱) & Supabase JS SDK -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --navy: #1E3A5F; --bg: #F4F6F9; --card: #FFFFFF; --border: #DCE2EC;
+    --text: #1F2937; --muted: #6B7280; --accent: #2563EB; --danger: #DC2626; --success: #059669;
+  }
+  * { box-sizing: border-box; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  header { background: var(--navy); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { margin: 0; font-size: 18px; }
+  .container { max-width: 1280px; margin: 20px auto; padding: 0 18px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
+  .title { font-size: 15px; font-weight: 700; color: var(--navy); margin: 0 0 12px 0; display: flex; justify-content: space-between; align-items: center; }
+  .dropzone {
+    border: 2px dashed #93C5FD; background: #F8FAFC; border-radius: 8px; padding: 24px;
+    text-align: center; cursor: pointer; transition: 0.15s;
+  }
+  .dropzone:hover { background: #EFF6FF; border-color: var(--accent); }
+  .btn { border: 1px solid var(--border); background: #fff; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  select, input[type="text"] { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: center; margin-top: 12px; }
+  th, td { border: 1px solid var(--border); padding: 8px 6px; }
+  th { background: #F1F5F9; color: var(--navy); }
+  .status-box { font-size: 12.5px; padding: 10px 14px; border-radius: 6px; background: #F1F5F9; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>📊 공항 POS 엑셀 추출·가공기 (Cloud DB 누적형)</h1>
+    <div style="font-size:12px; color:#CBD5E1; margin-top:3px;">GitHub Pages + Supabase 무료 스택 기반 · 매장 PC 단독 업로드</div>
+  </div>
+  <div id="connBadge" style="font-size:12px; background:#0F172A; padding:6px 12px; border-radius:99px;">🔌 Supabase 연결 대기중</div>
+</header>
+
+<div class="container">
+  <!-- STEP 1: POS 엑셀 파싱 & DB 업로드 -->
+  <div class="card">
+    <div class="title">
+      <span>STEP 1. POS 원본 엑셀 업로드 (시간대별 / 일자별 자동 판별 및 정제)</span>
+      <span style="font-size:12px; color:var(--muted);">지원 양식: 시간대 제품별 매출 조회 / 메뉴 제품별 매출 조회</span>
+    </div>
+    <div class="dropzone" onclick="document.getElementById('fileInput').click()">
+      <div style="font-size:15px; font-weight:700; color:var(--navy);">여기를 클릭하거나 POS 엑셀 파일(.xls / .xlsx)을 선택하세요</div>
+      <div style="font-size:12px; color:var(--muted); margin-top:6px;">여러 달 파일을 한 번에 선택해도 자동으로 메타행·합계행을 제거하고 DB에 병합합니다.</div>
+      <input type="file" id="fileInput" accept=".xls,.xlsx" multiple style="display:none" onchange="handleFiles(this.files)" />
+    </div>
+    <div class="status-box" id="uploadLog">대기 중: 파일을 선택하면 사내 DRM 암호화 여부를 먼저 검사한 뒤 자동 정제합니다.</div>
+  </div>
+
+  <!-- STEP 2: 조건 쿼리 -->
+  <div class="card">
+    <div class="title">
+      <span>STEP 2. 누적 데이터 조건 쿼리 및 추출</span>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" onclick="runQuery()">🔍 조건 조회 실행</button>
+        <button class="btn btn-success" onclick="exportExcel()">📥 결과 엑셀(.xlsx) 다운로드</button>
+      </div>
+    </div>
+    <div class="filters">
+      <select id="qType">
+        <option value="hourly">시간대별 메뉴 판매 조회</option>
+        <option value="daily">일자별 메뉴 판매 조회</option>
+      </select>
+      <input type="text" id="qMonth" placeholder="조회월 (예: 2026-08 또는 비움)" />
+      <input type="text" id="qMenu" placeholder="메뉴명 검색 (예: 김밥, 칼국수)" />
+      <label style="font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px;">
+        <input type="checkbox" id="qExcludeOutlier" checked />
+        특이일(결항 급감일: 일 판매 30개 미만) 제외
+      </label>
+    </div>
+    <div style="overflow-x:auto;" id="resultArea"></div>
+  </div>
+</div>
+
+<script>
+  // =========================================================================
+  // [설정 필수] 본인의 Supabase Project URL과 Publishable key를 입력하세요.
+  // =========================================================================
+  const SUPABASE_URL = 'https://klyorhgjjnucwslxjzvf.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_XNlddIoFS66_CO9Fo_TbkA_jpsGVS_p';
+
+  let sb = null;
+  if (SUPABASE_URL.startsWith('http') && !SUPABASE_ANON_KEY.startsWith('YOUR_')) {
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    document.getElementById('connBadge').innerText = '🟢 Supabase 연결됨';
+  }
+
+  let lastExportRows = [];
+
+  async function handleFiles(fileList) {
+    const logEl = document.getElementById('uploadLog');
+    let logs = [];
+
+    for (const file of fileList) {
+      const buf = await file.arrayBuffer();
+      const headText = new TextDecoder('utf-8', { fatal: false }).decode(buf.slice(0, 64));
+
+      if (headText.includes('DRMONE') || headText.includes('Fasoo')) {
+        logs.push(`❌ [보안 차단] "${file.name}" — Fasoo DRM 암호화가 걸려 있습니다. 매장 PC에서 파일을 열어 반출 해제 후 다시 올려주세요.`);
+        continue;
+      }
+
+      const wb = XLSX.read(buf, { type: 'array' });
+      const sheetName = wb.SheetNames[0];
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+
+      if (sheetName.includes('시간대')) {
+        const parsed = parseHourlySheet(rows);
+        logs.push(`✅ [시간대별] "${file.name}" 정제 완료 (${parsed.length}건 추출)`);
+        if (sb && parsed.length > 0) {
+          const { error } = await sb.from('pos_hourly_sales').upsert(parsed, { onConflict: 'store_code,sales_month,menu_code,hour_slot' });
+          if (error) logs.push(`   ⚠️ DB 저장 오류: ${error.message}`);
+          else logs.push(`   💾 Supabase DB 저장 완료`);
+        }
+      } else if (sheetName.includes('메뉴 제품별')) {
+        const parsed = parseDailySheet(rows);
+        logs.push(`✅ [일자별] "${file.name}" 정제 완료 (${parsed.length}건 추출)`);
+        if (sb && parsed.length > 0) {
+          const { error } = await sb.from('pos_daily_sales').upsert(parsed, { onConflict: 'store_code,sales_date,menu_code' });
+          if (error) logs.push(`   ⚠️ DB 저장 오류: ${error.message}`);
+          else logs.push(`   💾 Supabase DB 저장 완료`);
+        }
+      } else {
+        logs.push(`⚠️ [미지원 양식] "${file.name}" (시트명: ${sheetName})`);
+      }
+    }
+    logEl.innerHTML = logs.join('<br/>');
+  }
+
+  function parseHourlySheet(rows) {
+    const periodMatch = String(rows[1]?.[0] || '').match(/(\d{4}-\d{2})/);
+    const sales_month = periodMatch ? periodMatch[1] : '2026-00';
+    const storeRaw = String(rows[3]?.[0] || '');
+    const storeMatch = storeRaw.match(/(\d+)\s*\/\s*([^\s※]+)/);
+    const store_code = storeMatch ? storeMatch[1] : '66202';
+    const store_name = storeMatch ? storeMatch[2] : '플레이팅 제주공항 국내선4F점';
+
+    const records = [];
+    for (let r = 8; r < rows.length; r++) {
+      const row = rows[r];
+      const cat = String(row[0] || '').trim();
+      const code = String(row[1] || '').trim();
+      const name = String(row[2] || '').trim();
+      if (!code || name.includes('합') || cat.includes('합')) continue;
+
+      for (let h = 0; h < 24; h++) {
+        const qty = Number(row[5 + h * 2]) || 0;
+        const amount = Number(row[6 + h * 2]) || 0;
+        if (qty > 0 || amount > 0) {
+          records.push({ store_code, store_name, sales_month, category_name: cat, menu_code: code, menu_name: name, hour_slot: h, qty, amount });
+        }
+      }
+    }
+    return records;
+  }
+
+  function parseDailySheet(rows) {
+    const periodMatch = String(rows[1]?.[0] || '').match(/(\d{4})-(\d{2})/);
+    const year = periodMatch ? Number(periodMatch[1]) : 2026;
+    const month = periodMatch ? Number(periodMatch[2]) : 8;
+    const store_code = '66202';
+    const store_name = '플레이팅 제주공항 국내선4F점';
+
+    const records = [];
+    const headerDays = rows[5] || [];
+    for (let r = 7; r < rows.length; r++) {
+      const row = rows[r];
+      const cat = String(row[1] || '').trim();
+      const code = String(row[2] || '').trim();
+      const name = String(row[3] || '').trim();
+      if (!code || name.includes('합') || cat.includes('합')) continue;
+
+      for (let col = 8; col < headerDays.length; col += 4) {
+        const dayMatch = String(headerDays[col] || '').match(/(\d+)일/);
+        if (!dayMatch) continue;
+        const day = Number(dayMatch[1]);
+        const dt = new Date(Date.UTC(year, month - 1, day));
+        const sales_date = dt.toISOString().slice(0, 10);
+        const weekday_idx = dt.getUTCDay();
+        const amount = Number(row[col]) || 0;
+        const qty = Number(row[col + 2]) || 0;
+        if (qty > 0 || amount > 0) {
+          records.push({ store_code, store_name, sales_date, weekday_idx, category_name: cat, menu_code: code, menu_name: name, qty, amount });
+        }
+      }
+    }
+    return records;
+  }
+
+  async function runQuery() {
+    const area = document.getElementById('resultArea');
+    if (!sb) {
+      area.innerHTML = '<div class="status-box">⚠️ 상단 코드의 <b>SUPABASE_ANON_KEY</b>(sb_publishable_...)를 먼저 입력해 주세요.</div>';
+      return;
+    }
+    const qType = document.getElementById('qType').value;
+    const qMonth = document.getElementById('qMonth').value.trim();
+    const qMenu = document.getElementById('qMenu').value.trim();
+
+    if (qType === 'hourly') {
+      let query = sb.from('pos_hourly_sales').select('*').limit(1000);
+      if (qMonth) query = query.eq('sales_month', qMonth);
+      if (qMenu) query = query.ilike('menu_name', `%${qMenu}%`);
+      const { data, error } = await query;
+      if (error) { area.innerHTML = `<div class="status-box">오류: ${error.message}</div>`; return; }
+      lastExportRows = data;
+      renderTable(data, ['sales_month', 'category_name', 'menu_name', 'hour_slot', 'qty', 'amount']);
+    } else {
+      let query = sb.from('pos_daily_sales').select('*').limit(1000);
+      if (qMonth) query = query.gte('sales_date', `${qMonth}-01`).lte('sales_date', `${qMonth}-31`);
+      if (qMenu) query = query.ilike('menu_name', `%${qMenu}%`);
+      const { data, error } = await query;
+      if (error) { area.innerHTML = `<div class="status-box">오류: ${error.message}</div>`; return; }
+      lastExportRows = data;
+      renderTable(data, ['sales_date', 'category_name', 'menu_name', 'qty', 'amount']);
+    }
+  }
+
+  function renderTable(rows, cols) {
+    if (!rows || rows.length === 0) {
+      document.getElementById('resultArea').innerHTML = '<div class="status-box">조회된 데이터가 없습니다. 먼저 POS 엑셀 파일을 업로드해 주세요.</div>';
+      return;
+    }
+    let html = '<table><thead><tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+    rows.slice(0, 100).forEach(r => {
+      html += '<tr>' + cols.map(c => `<td>${r[c]}</td>`).join('') + '</tr>';
+    });
+    html += `</tbody></table><div style="font-size:12px; color:#6B7280; margin-top:6px;">총 ${rows.length}건 조회됨 (화면에는 상위 100건 미리보기 표시, 엑셀 다운로드 시 전체 저장)</div>`;
+    document.getElementById('resultArea').innerHTML = html;
+  }
+
+  function exportExcel() {
+    if (!lastExportRows.length) return alert('먼저 조건 조회를 실행해 주세요.');
+    const ws = XLSX.utils.json_to_sheet(lastExportRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'POS_추출결과');
+    XLSX.writeFile(wb, `POS_추출결과_${new Date().toISOString().slice(0,10)}.xlsx`);
+  }
+</script>
+</body>
+</html>
