@@ -3,18 +3,26 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>공항 POS 엑셀 추출·가공기 (범용 동적 쿼리 엔진)</title>
+<title>롯데GRS POS 데이타 가공기</title>
+<!-- 롯데GRS 브랜드 레드(#D6001C) 기반 POS 데이터 차트 파비콘 아이콘 -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23D6001C'/><path d='M25 68 L25 48 M42 68 L42 32 M58 68 L58 42 M75 68 L75 24' stroke='white' stroke-width='10' stroke-linecap='round'/></svg>" />
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root {
-    --navy: #1E3A5F; --bg: #F4F6F9; --card: #FFFFFF; --border: #DCE2EC;
+    --navy: #1E293B; --brand: #D6001C; --bg: #F4F6F9; --card: #FFFFFF; --border: #DCE2EC;
     --text: #1F2937; --muted: #6B7280; --accent: #2563EB; --danger: #DC2626; --success: #059669;
   }
   * { box-sizing: border-box; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; }
   body { margin: 0; background: var(--bg); color: var(--text); }
-  header { background: var(--navy); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
-  header h1 { margin: 0; font-size: 18px; }
+  header { background: var(--navy); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid var(--brand); }
+  .brand-wrap { display: flex; align-items: center; gap: 12px; }
+  .brand-icon {
+    width: 38px; height: 38px; border-radius: 10px; background: var(--brand);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    box-shadow: 0 2px 6px rgba(214, 0, 28, 0.35);
+  }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: -0.3px; }
   .container { max-width: 1360px; margin: 20px auto; padding: 0 18px; display: grid; gap: 16px; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
   .title { font-size: 15px; font-weight: 700; color: var(--navy); margin: 0 0 12px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -39,22 +47,40 @@
   .heat-high { background: #FEE2E2; color: #991B1B; font-weight: 800; }
   .heat-mid { background: #FEF3C7; color: #92400E; font-weight: 700; }
   .badge-pill { background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE; padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 700; }
+  .key-bar { display: none; background: #FFFBEB; border: 1px solid #FDE68A; padding: 10px 14px; border-radius: 8px; align-items: center; gap: 10px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
 
 <header>
-  <div>
-    <h1>📊 공항 POS 엑셀 범용 추출·가공기 (동적 스키마 & 피벗 쿼리 엔진)</h1>
-    <div style="font-size:12px; color:#CBD5E1; margin-top:3px;">어떤 POS 엑셀이든 로우·컬럼을 자동 인식하여 모든 조합을 드롭다운으로 생성합니다</div>
+  <div class="brand-wrap">
+    <div class="brand-icon" title="롯데GRS POS 데이타 가공기">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+        <path d="M8 16v-4"></path>
+        <path d="M12 16V8"></path>
+        <path d="M16 16v-6"></path>
+      </svg>
+    </div>
+    <div>
+      <h1>롯데GRS POS 데이타 가공기</h1>
+      <div style="font-size:12px; color:#CBD5E1; margin-top:2px;">POS 원본 엑셀 자동 정제 · 경우의 수 동적 피벗 & 교차 분석 엔진</div>
+    </div>
   </div>
   <div style="display:flex; gap:8px; align-items:center;">
-    <button class="btn" onclick="loadFromSupabase()" style="background:#1E293B; color:#fff; border-color:#334155;">☁️ DB 누적 데이터 불러오기</button>
+    <button class="btn" onclick="toggleKeyBar()" style="background:#334155; color:#fff; border-color:#475569;">🔑 API 키 설정</button>
+    <button class="btn" onclick="loadFromSupabase()" style="background:#0F172A; color:#fff; border-color:#334155;">☁️ DB 데이터 새로고침</button>
     <div id="connBadge" style="font-size:12px; background:#0F172A; padding:6px 12px; border-radius:99px;">🔌 연결 확인중</div>
   </div>
 </header>
 
 <div class="container">
+  <div class="key-bar" id="keyBar">
+    <span style="font-size:12.5px; font-weight:700; color:#92400E;">🔑 Supabase API Key 설정 (한 번 저장하면 다음 업데이트에도 유지됩니다):</span>
+    <input type="text" id="inputApiKey" placeholder="sb_publishable_... 또는 eyJhbGci... 키 전체를 붙여넣으세요" style="max-width:460px;" />
+    <button class="btn btn-primary" onclick="saveApiKey()">저장 및 연결</button>
+  </div>
+
   <!-- STEP 1 -->
   <div class="card">
     <div class="title">
@@ -66,7 +92,7 @@
       <div style="font-size:12px; color:var(--muted); margin-top:6px;">시간대별·일자별·결제수단별 등 어떤 롯데 POS 양식이든 메타행/합계행을 자동 제거하고 분석 가능한 축(Dimension)과 값(Metric)을 추출합니다.</div>
       <input type="file" id="fileInput" accept=".xls,.xlsx" multiple style="display:none" onchange="handleFiles(this.files)" />
     </div>
-    <div class="status-box" id="uploadLog">안내: 새 엑셀을 올리거나 우측 상단 [☁️ DB 누적 데이터 불러오기]를 누르면 가능한 모든 쿼리 조합이 아래 드롭다운에 자동 생성됩니다.</div>
+    <div class="status-box" id="uploadLog">안내: 새 엑셀을 올리거나 우측 상단 [☁️ DB 데이터 새로고침]을 누르면 가능한 모든 쿼리 조합이 아래 드롭다운에 자동 생성됩니다.</div>
   </div>
 
   <!-- STEP 2 -->
@@ -130,21 +156,40 @@
 
 <script>
   const SUPABASE_URL = 'https://klyorhgjjnucwslxjzvf.supabase.co';
-  const SUPABASE_ANON_KEY = 'sb_publishable_XNlddIoFS66_CO9Fo_TbkA_jpsGVS_p';
-  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  document.getElementById('connBadge').innerText = '🟢 Supabase 연결됨';
+  const DEFAULT_KEY = 'sb_publishable_XNlddIoFS66_C09Fo_TbkA_jpsGVS_p';
+  let sb = null;
 
-  // 메모리 내 통합 데이터 저장소 (여러 POS 양식 동시 지원)
-  let storeHourly = [];   // 시간대별 데이터
-  let storeDaily = [];    // 일자별 데이터
-  let storeGeneric = [];  // 기타 범용 POS 엑셀 데이터
+  function initSupabase() {
+    const savedKey = localStorage.getItem('lottegrs_sb_key') || DEFAULT_KEY;
+    document.getElementById('inputApiKey').value = savedKey;
+    sb = window.supabase.createClient(SUPABASE_URL, savedKey);
+    document.getElementById('connBadge').innerText = '🟢 Supabase 연결됨';
+  }
+
+  function toggleKeyBar() {
+    const bar = document.getElementById('keyBar');
+    bar.style.display = (bar.style.display === 'flex') ? 'none' : 'flex';
+  }
+
+  function saveApiKey() {
+    const val = document.getElementById('inputApiKey').value.trim();
+    if (!val) return alert('API 키를 입력해 주세요.');
+    localStorage.setItem('lottegrs_sb_key', val);
+    initSupabase();
+    document.getElementById('keyBar').style.display = 'none';
+    loadFromSupabase();
+  }
+
+  let storeHourly = [];
+  let storeDaily = [];
+  let storeGeneric = [];
   let lastTableMatrix = [];
 
   const WEEKDAYS_KO = ['일(SUN)', '월(MON)', '화(TUE)', '수(WED)', '목(THUR)', '금(FRI)', '토(SAT)'];
   const WEEKDAYS_ORDER = ['토(SAT)', '일(SUN)', '월(MON)', '화(TUE)', '수(WED)', '목(THUR)', '금(FRI)'];
 
-  // 페이지 로드 시 Supabase DB에 이미 저장된 데이터 자동 불러오기
   window.addEventListener('DOMContentLoaded', () => {
+    initSupabase();
     loadFromSupabase();
   });
 
@@ -157,8 +202,17 @@
       sb.from('pos_daily_sales').select('*').limit(10000)
     ]);
 
-    if (!resH.error && resH.data) storeHourly = resH.data;
-    if (!resD.error && resD.data) {
+    if (resH.error || resD.error) {
+      const errMsg = (resH.error || resD.error).message;
+      logEl.innerHTML = `⚠️ DB 조회 오류: <b>${errMsg}</b> — 우측 상단 <b>[🔑 API 키 설정]</b> 버튼을 눌러 전체 키가 입력되어 있는지 확인해 주세요.`;
+      if (errMsg.includes('Invalid API key')) {
+        document.getElementById('keyBar').style.display = 'flex';
+      }
+      return;
+    }
+
+    if (resH.data) storeHourly = resH.data;
+    if (resD.data) {
       storeDaily = resD.data.map(r => ({
         ...r,
         sales_month: r.sales_date ? r.sales_date.slice(0, 7) : '',
@@ -171,7 +225,6 @@
     logEl.innerHTML = `✅ DB 동기화 완료 — <b>시간대별 데이터 ${storeHourly.length.toLocaleString()}건</b>, <b>일자별 데이터 ${storeDaily.length.toLocaleString()}건</b> 로드됨. 아래 드롭다운에서 원하는 조합을 선택하세요!`;
   }
 
-  // 범용 POS 엑셀 파싱 엔진
   async function handleFiles(fileList) {
     const logEl = document.getElementById('uploadLog');
     let logs = [];
@@ -202,7 +255,6 @@
           await upsertChunks('pos_daily_sales', parsed, 'store_code,sales_date,menu_code', logs);
         }
       } else {
-        // 기타 모든 POS 엑셀을 자동 추론 파서로 처리
         const parsed = parseGenericPosSheet(rows, file.name);
         storeGeneric = storeGeneric.concat(parsed);
         logs.push(`✅ [범용 자동추론] "${file.name}" (${sheetName}) → ${parsed.length}건 메모리 적재 완료`);
@@ -216,7 +268,11 @@
   async function upsertChunks(table, records, conflictCols, logs) {
     for (let i = 0; i < records.length; i += 500) {
       const { error } = await sb.from(table).upsert(records.slice(i, i + 500), { onConflict: conflictCols });
-      if (error) { logs.push(`   ⚠️ DB 저장 오류: ${error.message}`); return; }
+      if (error) {
+        logs.push(`   ⚠️ DB 저장 오류: ${error.message}`);
+        if (error.message.includes('Invalid API key')) document.getElementById('keyBar').style.display = 'flex';
+        return;
+      }
     }
     logs.push(`   💾 Supabase DB 저장 완료`);
   }
@@ -292,7 +348,6 @@
     return records;
   }
 
-  // 기타 POS 엑셀 자동 추론 파서 (메타행 스킵 + 병합셀 Forward Fill + 합계행 제거)
   function parseGenericPosSheet(rows, fileName) {
     let headerIdx = -1;
     for (let r = 0; r < Math.min(15, rows.length); r++) {
@@ -326,7 +381,6 @@
     return out;
   }
 
-  // 데이터 소스 및 월 선택 드롭다운 자동 갱신
   function updateSourceOptions() {
     const sel = document.getElementById('selSource');
     const prev = sel.value;
@@ -349,13 +403,11 @@
     sel.innerHTML = opts.join('') || '<option value="">데이터 없음 (엑셀을 먼저 올리세요)</option>';
     if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
 
-    // 교차 분석 활성화 여부
     const crossOpt = document.getElementById('optCrossPeak');
     crossOpt.disabled = !(storeDaily.length > 0 && storeHourly.length > 0);
     document.getElementById('datasetSummary').innerText = `적재 데이터: 일자별 ${storeDaily.length.toLocaleString()}건 / 시간대별 ${storeHourly.length.toLocaleString()}건`;
   }
 
-  // 선택된 데이터 소스의 컬럼/로우를 분석해 가능한 모든 경우의 수를 드롭다운으로 생성
   function rebuildDropdowns() {
     const srcVal = document.getElementById('selSource').value;
     const selRow = document.getElementById('selRow');
@@ -389,7 +441,6 @@
     selRow.innerHTML = dims.map(d => `<option value="${d.key}">${d.label}</option>`).join('');
     selCol.innerHTML = `<option value="NONE">없음 (단일 세로 목록표)</option>` + dims.map(d => `<option value="${d.key}">${d.label}</option>`).join('');
 
-    // 기본 추천 조합 세팅
     if (srcVal.startsWith('daily')) {
       selRow.value = 'menu_name';
       selCol.value = 'weekday_name';
@@ -406,7 +457,6 @@
     });
   }
 
-  // 쿼리 및 피벗 매트릭스 실행
   function executePivotQuery() {
     const mode = document.getElementById('selMode').value;
     const excludeOutlier = document.getElementById('chkOutlier').checked;
@@ -433,7 +483,6 @@
       rows = rows.filter(r => JSON.stringify(r).includes(kw));
     }
 
-    // 특이일(일 판매량 30개 미만 결항일) 제외 처리
     let validDaysCount = 1;
     if (srcType === 'daily') {
       const dayTotals = {};
@@ -442,7 +491,6 @@
       rows = rows.filter(r => validDates.has(r.sales_date));
       validDaysCount = Math.max(validDates.size, 1);
     } else if (srcType === 'hourly') {
-      // 일자별 데이터가 있으면 정상 영업일수를 연동해 일평균 계산
       if (storeDaily.length > 0) {
         const dRows = monthFilter !== 'ALL' ? storeDaily.filter(r => r.sales_month === monthFilter) : storeDaily;
         const dayTotals = {};
@@ -467,7 +515,6 @@
       return;
     }
 
-    // 요일별 일수 계산 (일평균 계산 시 요일별 모수 보정)
     const weekdayCounts = {};
     if (srcType === 'daily') {
       const seenDates = new Set();
@@ -481,7 +528,7 @@
 
     const rowSet = new Set();
     const colSet = new Set();
-    const agg = {}; // agg[rVal][cVal] = { qty, amount }
+    const agg = {};
 
     rows.forEach(r => {
       const rv = String(r[rowKey] ?? '기타');
@@ -497,7 +544,6 @@
     let rowList = [...rowSet];
     let colList = colKey === 'NONE' ? ['합계'] : [...colSet];
 
-    // 요일 순서 정렬
     if (rowKey === 'weekday_name') rowList.sort((a, b) => WEEKDAYS_ORDER.indexOf(a) - WEEKDAYS_ORDER.indexOf(b));
     if (colKey === 'weekday_name') colList.sort((a, b) => WEEKDAYS_ORDER.indexOf(a) - WEEKDAYS_ORDER.indexOf(b));
     if (rowKey === 'hour_label') rowList.sort();
@@ -516,7 +562,6 @@
       return cellObj.qty;
     };
 
-    // 행 합계 기준 내림차순 정렬 (시간대/요일 축 제외)
     if (!['hour_label', 'weekday_name', 'sales_date'].includes(rowKey)) {
       rowList.sort((a, b) => {
         const sumA = colList.reduce((s, c) => s + (agg[a][c]?.qty || 0), 0);
@@ -554,7 +599,6 @@
     area.innerHTML = html;
   }
 
-  // [교차분석] 실제 DB의 일자별 요일 가중치 × 시간대별 비중으로 요일×시간대 피크 히트맵 생성
   function renderCrossPeakHeatmap(excludeOutlier, kw) {
     const area = document.getElementById('resultArea');
     let dRows = [...storeDaily];
@@ -614,7 +658,7 @@
     const ws = XLSX.utils.json_to_sheet(lastTableMatrix);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'POS_가공결과');
-    XLSX.writeFile(wb, `공항POS_가공결과_${new Date().toISOString().slice(0,10)}.xlsx`);
+    XLSX.writeFile(wb, `롯데GRS_POS_가공결과_${new Date().toISOString().slice(0,10)}.xlsx`);
   }
 </script>
 </body>
