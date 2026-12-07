@@ -45,7 +45,6 @@
 </header>
 
 <div class="container">
-  <!-- STEP 1: POS 엑셀 파싱 & DB 업로드 -->
   <div class="card">
     <div class="title">
       <span>STEP 1. POS 원본 엑셀 업로드 (시간대별 / 일자별 자동 판별 및 정제)</span>
@@ -59,7 +58,6 @@
     <div class="status-box" id="uploadLog">대기 중: 파일을 선택하면 사내 DRM 암호화 여부를 먼저 검사한 뒤 자동 정제합니다.</div>
   </div>
 
-  <!-- STEP 2: 조건 쿼리 -->
   <div class="card">
     <div class="title">
       <span>STEP 2. 누적 데이터 조건 쿼리 및 추출</span>
@@ -70,8 +68,8 @@
     </div>
     <div class="filters">
       <select id="qType">
-        <option value="hourly">시간대별 메뉴 판매 조회</option>
         <option value="daily">일자별 메뉴 판매 조회</option>
+        <option value="hourly">시간대별 메뉴 판매 조회</option>
       </select>
       <input type="text" id="qMonth" placeholder="조회월 (예: 2026-08 또는 비움)" />
       <input type="text" id="qMenu" placeholder="메뉴명 검색 (예: 김밥, 칼국수)" />
@@ -85,7 +83,6 @@
 </div>
 
 <script>
-  // Supabase 연결 정보 (이미 입력 완료됨)
   const SUPABASE_URL = 'https://klyorhgjjnucwslxjzvf.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_XNlddIoFS66_C09Fo_TbkA_jpsGVS_p';
 
@@ -122,13 +119,18 @@
           if (error) logs.push(`   ⚠️ DB 저장 오류: ${error.message}`);
           else logs.push(`   💾 Supabase DB 저장 완료`);
         }
-      } else if (sheetName.includes('메뉴 제품별')) {
+      } else if (sheetName.includes('메뉴 제품별') || file.name.includes('일자')) {
         const parsed = parseDailySheet(rows);
         logs.push(`✅ [일자별] "${file.name}" 정제 완료 (${parsed.length}건 추출)`);
         if (sb && parsed.length > 0) {
-          const { error } = await sb.from('pos_daily_sales').upsert(parsed, { onConflict: 'store_code,sales_date,menu_code' });
-          if (error) logs.push(`   ⚠️ DB 저장 오류: ${error.message}`);
-          else logs.push(`   💾 Supabase DB 저장 완료`);
+          // 500건씩 분할 업로드
+          let hasErr = false;
+          for (let i = 0; i < parsed.length; i += 500) {
+            const chunk = parsed.slice(i, i + 500);
+            const { error } = await sb.from('pos_daily_sales').upsert(chunk, { onConflict: 'store_code,sales_date,menu_code' });
+            if (error) { logs.push(`   ⚠️ DB 저장 오류: ${error.message}`); hasErr = true; break; }
+          }
+          if (!hasErr) logs.push(`   💾 Supabase DB 저장 완료`);
         }
       } else {
         logs.push(`⚠️ [미지원 양식] "${file.name}" (시트명: ${sheetName})`);
@@ -137,7 +139,6 @@
     logEl.innerHTML = logs.join('<br/>');
   }
 
-  // 시간대 제품별 매출 조회 파서 (헤더 행 자동 탐색)
   function parseHourlySheet(rows) {
     let sales_month = '2026-00';
     let store_code = '66202';
@@ -150,11 +151,9 @@
       if (pMatch && rowStr.includes('조회기간')) sales_month = pMatch[1];
       const sMatch = rowStr.match(/(\d{5})\s*\/\s*([^\s※]+)/);
       if (sMatch) { store_code = sMatch[1]; store_name = sMatch[2]; }
-      if (rows[r].some(c => String(c).includes('00:00~00:59'))) {
-        headerRowIdx = r;
-      }
+      if (rows[r].some(c => String(c).includes('00:00~00:59'))) headerRowIdx = r;
     }
-    if (headerRowIdx === -1) headerRowIdx = 7;
+    if (headerRowIdx === -1) headerRowIdx = 6;
 
     const records = [];
     for (let r = headerRowIdx + 2; r < rows.length; r++) {
@@ -175,7 +174,7 @@
     return records;
   }
 
-  // 메뉴 제품별 매출 조회 (일자별) 파서 (날짜 헤더 행 자동 탐색)
+  // 실제 26.8 일자별.xls 구조 (행5: 8월 1일, 행6: 금액|%|수량|%, 열8부터 4칸 간격)
   function parseDailySheet(rows) {
     let year = 2026;
     let month = 8;
@@ -190,30 +189,38 @@
         year = Number(pMatch[1]);
         month = Number(pMatch[2]);
       }
-      if (rows[r].some(c => /\d+월\s*\d+일/.test(String(c)))) {
+      if (rows[r].some(c => /\d+\s*월\s*\d+\s*일/.test(String(c)))) {
         dayHeaderIdx = r;
       }
     }
     if (dayHeaderIdx === -1) return [];
 
     const headerDays = rows[dayHeaderIdx];
+    const dayCols = [];
+    for (let c = 0; c < headerDays.length; c++) {
+      const m = String(headerDays[c] || '').match(/(\d+)\s*월\s*(\d+)\s*일/);
+      if (m) {
+        const day = Number(m[2]);
+        if (!dayCols.some(dc => dc.day === day)) {
+          dayCols.push({ col: c, day });
+        }
+      }
+    }
+
     const records = [];
     for (let r = dayHeaderIdx + 2; r < rows.length; r++) {
       const row = rows[r];
       const cat = String(row[1] || '').trim();
       const code = String(row[2] || '').trim();
       const name = String(row[3] || '').trim();
-      if (!code || name.includes('합') || cat.includes('합')) continue;
+      if (!code || name.includes('합') || cat.includes('합') || String(row[0]).includes('합')) continue;
 
-      for (let col = 8; col < headerDays.length; col += 4) {
-        const dayMatch = String(headerDays[col] || '').match(/(\d+)일/);
-        if (!dayMatch) continue;
-        const day = Number(dayMatch[1]);
-        const dt = new Date(Date.UTC(year, month - 1, day));
+      for (const dc of dayCols) {
+        const dt = new Date(Date.UTC(year, month - 1, dc.day));
         const sales_date = dt.toISOString().slice(0, 10);
         const weekday_idx = dt.getUTCDay();
-        const amount = Number(String(row[col] || '0').replace(/,/g, '')) || 0;
-        const qty = Number(String(row[col + 2] || '0').replace(/,/g, '')) || 0;
+        const amount = Number(String(row[dc.col] || '0').replace(/,/g, '')) || 0;
+        const qty = Number(String(row[dc.col + 2] || '0').replace(/,/g, '')) || 0;
         if (qty > 0 || amount > 0) {
           records.push({ store_code, store_name, sales_date, weekday_idx, category_name: cat, menu_code: code, menu_name: name, qty, amount });
         }
@@ -233,7 +240,7 @@
     const qMenu = document.getElementById('qMenu').value.trim();
 
     if (qType === 'hourly') {
-      let query = sb.from('pos_hourly_sales').select('*').limit(1000);
+      let query = sb.from('pos_hourly_sales').select('*').limit(2000);
       if (qMonth) query = query.eq('sales_month', qMonth);
       if (qMenu) query = query.ilike('menu_name', `%${qMenu}%`);
       const { data, error } = await query;
@@ -241,7 +248,7 @@
       lastExportRows = data;
       renderTable(data, ['sales_month', 'category_name', 'menu_name', 'hour_slot', 'qty', 'amount']);
     } else {
-      let query = sb.from('pos_daily_sales').select('*').limit(1000);
+      let query = sb.from('pos_daily_sales').select('*').order('sales_date', { ascending: true }).limit(3000);
       if (qMonth) query = query.gte('sales_date', `${qMonth}-01`).lte('sales_date', `${qMonth}-31`);
       if (qMenu) query = query.ilike('menu_name', `%${qMenu}%`);
       const { data, error } = await query;
