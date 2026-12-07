@@ -111,23 +111,24 @@
       const sheetName = wb.SheetNames[0];
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
 
-      if (sheetName.includes('시간대')) {
+      if (sheetName.includes('시간대') || file.name.includes('시간대')) {
         const parsed = parseHourlySheet(rows);
         logs.push(`✅ [시간대별] "${file.name}" 정제 완료 (${parsed.length}건 추출)`);
         if (sb && parsed.length > 0) {
-          const { error } = await sb.from('pos_hourly_sales').upsert(parsed, { onConflict: 'store_code,sales_month,menu_code,hour_slot' });
-          if (error) logs.push(`   ⚠️ DB 저장 오류: ${error.message}`);
-          else logs.push(`   💾 Supabase DB 저장 완료`);
+          let hasErr = false;
+          for (let i = 0; i < parsed.length; i += 500) {
+            const { error } = await sb.from('pos_hourly_sales').upsert(parsed.slice(i, i + 500), { onConflict: 'store_code,sales_month,menu_code,hour_slot' });
+            if (error) { logs.push(`   ⚠️ DB 저장 오류: ${error.message}`); hasErr = true; break; }
+          }
+          if (!hasErr) logs.push(`   💾 Supabase DB 저장 완료`);
         }
       } else if (sheetName.includes('메뉴 제품별') || file.name.includes('일자')) {
         const parsed = parseDailySheet(rows);
         logs.push(`✅ [일자별] "${file.name}" 정제 완료 (${parsed.length}건 추출)`);
         if (sb && parsed.length > 0) {
-          // 500건씩 분할 업로드
           let hasErr = false;
           for (let i = 0; i < parsed.length; i += 500) {
-            const chunk = parsed.slice(i, i + 500);
-            const { error } = await sb.from('pos_daily_sales').upsert(chunk, { onConflict: 'store_code,sales_date,menu_code' });
+            const { error } = await sb.from('pos_daily_sales').upsert(parsed.slice(i, i + 500), { onConflict: 'store_code,sales_date,menu_code' });
             if (error) { logs.push(`   ⚠️ DB 저장 오류: ${error.message}`); hasErr = true; break; }
           }
           if (!hasErr) logs.push(`   💾 Supabase DB 저장 완료`);
@@ -174,7 +175,6 @@
     return records;
   }
 
-  // 실제 26.8 일자별.xls 구조 (행5: 8월 1일, 행6: 금액|%|수량|%, 열8부터 4칸 간격)
   function parseDailySheet(rows) {
     let year = 2026;
     let month = 8;
