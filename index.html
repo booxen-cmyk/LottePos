@@ -37,9 +37,37 @@
   .btn-primary:hover { background: #1D4ED8; }
   .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
   .btn-success:hover { background: #047857; }
+
+  /* 탭 스타일 */
+  .tab-bar { display: flex; gap: 6px; border-bottom: 2px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
+  .tab-btn {
+    padding: 10px 16px; font-size: 13.5px; font-weight: 700; border: none; background: transparent;
+    color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; transition: 0.15s;
+  }
+  .tab-btn:hover { color: var(--navy); }
+  .tab-btn.active { color: var(--brand); border-bottom-color: var(--brand); background: #FFF5F5; border-radius: 6px 6px 0 0; }
+
+  /* 자연어 문장형 검색 박스 */
+  .nl-sentence-box {
+    background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 18px 20px;
+    font-size: 15px; line-height: 2.4; color: #0F172A; font-weight: 600;
+  }
+  .nl-inline {
+    display: inline-block; width: auto !important; padding: 5px 10px !important; margin: 0 3px;
+    border: 1.5px solid #93C5FD !important; border-radius: 6px !important; background: #FFFFFF !important;
+    color: #1D4ED8; font-weight: 700; font-size: 14px !important; vertical-align: middle;
+  }
+  .nl-inline:disabled {
+    background: #E2E8F0 !important; color: #94A3B8 !important; border-color: #CBD5E1 !important; cursor: not-allowed;
+  }
+  .nl-hint {
+    margin-top: 10px; font-size: 12.5px; color: #475569; background: #EFF6FF;
+    padding: 8px 12px; border-radius: 6px; border-left: 3px solid var(--accent);
+  }
+
   .builder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; background: #F8FAFC; padding: 14px; border-radius: 8px; border: 1px solid var(--border); }
   .field-box label { display: block; font-size: 12px; font-weight: 700; color: var(--navy); margin-bottom: 5px; }
-  select, input[type="text"] { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; background: #fff; }
+  select, input[type="text"], input[type="date"] { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; background: #fff; }
   .status-box { font-size: 12.5px; padding: 10px 14px; border-radius: 6px; background: #F1F5F9; margin-top: 10px; line-height: 1.6; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: center; margin-top: 12px; }
   th, td { border: 1px solid var(--border); padding: 7px 6px; }
@@ -47,6 +75,10 @@
   .heat-high { background: #FEE2E2; color: #991B1B; font-weight: 800; }
   .heat-mid { background: #FEF3C7; color: #92400E; font-weight: 700; }
   .badge-pill { background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE; padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 700; }
+  .summary-banner {
+    background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46; padding: 12px 16px;
+    border-radius: 8px; margin-top: 12px; font-size: 13.5px; line-height: 1.6; font-weight: 600;
+  }
 </style>
 </head>
 <body>
@@ -63,7 +95,7 @@
     </div>
     <div>
       <h1>롯데GRS POS 데이타 가공기</h1>
-      <div style="font-size:12px; color:#CBD5E1; margin-top:2px;">POS 원본 엑셀 자동 정제 · 경우의 수 동적 피벗 & 교차 분석 엔진</div>
+      <div style="font-size:12px; color:#CBD5E1; margin-top:2px;">POS 원본 엑셀 자동 정제 · 자연어 문장형 간편 검색 & 동적 피벗 엔진</div>
     </div>
   </div>
   <div class="header-actions">
@@ -84,72 +116,112 @@
       <div style="font-size:12px; color:var(--muted); margin-top:6px;">시간대별·일자별·결제수단별 등 어떤 롯데 POS 양식이든 메타행/합계행을 자동 제거하고 분석 가능한 축(Dimension)과 값(Metric)을 추출합니다.</div>
       <input type="file" id="fileInput" accept=".xls,.xlsx" multiple style="display:none" onchange="handleFiles(this.files)" />
     </div>
-    <div class="status-box" id="uploadLog">안내: POS에서 받은 엑셀 파일을 올리시면 자동으로 정제되어 아래 드롭다운에서 바로 가공하실 수 있습니다.</div>
+    <div class="status-box" id="uploadLog">안내: POS에서 받은 엑셀 파일을 올리시면 자동으로 정제되어 아래 STEP 2에서 바로 조회하실 수 있습니다.</div>
   </div>
 
   <!-- STEP 2 -->
   <div class="card">
     <div class="title">
-      <span>STEP 2. 경우의 수 기반 동적 쿼리 빌더 (드롭다운 선택만으로 추출·피벗 가공)</span>
+      <span>STEP 2. 데이터 추출 및 분석 실행</span>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn btn-primary" onclick="executePivotQuery()">⚡ 쿼리 실행 및 표 생성</button>
-        <button class="btn btn-success" onclick="exportExcel()">📥 가공 결과 엑셀(.xlsx) 저장</button>
+        <button class="btn btn-primary" onclick="runActiveTabQuery()">⚡ 검색 실행 및 표 생성</button>
+        <button class="btn btn-success" onclick="exportExcel()">📥 결과 엑셀(.xlsx) 저장</button>
       </div>
     </div>
 
-    <div class="builder-grid">
-      <div class="field-box">
-        <label>① 분석 모드 / 특수 프리셋</label>
-        <select id="selMode" onchange="onModeChange()">
-          <option value="dynamic">📊 자유 피벗 조합 (아래 행×열×값 선택)</option>
-          <option value="cross_peak" id="optCrossPeak" disabled>🔥 [교차분석] 요일×시간대 피크 히트맵 (시간대+일자 데이터 필요)</option>
+    <!-- 모드 전환 탭 -->
+    <div class="tab-bar">
+      <button class="tab-btn active" id="tabBtnNL" onclick="switchStep2Tab('nl')">💬 자연어 문장형 간편 검색 (오류 원천차단형)</button>
+      <button class="tab-btn" id="tabBtnPivot" onclick="switchStep2Tab('pivot')">📊 자유 피벗 조합 빌더 (행×열×집계 선택)</button>
+    </div>
+
+    <!-- [탭 1] 자연어 문장형 간편 검색 (슬롯 기반 제약형 자연어 빌더) -->
+    <div id="panelNL">
+      <div class="nl-sentence-box">
+        <span>“</span>
+        <input type="date" id="nlStartDate" class="nl-inline" onchange="syncNLConstraints()" />
+        <span>부터</span>
+        <input type="date" id="nlEndDate" class="nl-inline" onchange="syncNLConstraints()" />
+        <span>까지,</span>
+        <select id="nlMenuFilter" class="nl-inline"></select>
+        <span>이(가) 가장 많이 팔린</span>
+        <select id="nlTargetDim" class="nl-inline" onchange="syncNLConstraints()"></select>
+        <span>순위를</span>
+        <select id="nlMetric" class="nl-inline">
+          <option value="sum_qty">총 판매수량(개)</option>
+          <option value="avg_qty">일평균 판매수량(개/일)</option>
+          <option value="sum_amount">총 순매출액(원)</option>
+          <option value="avg_amount">일평균 순매출액(원/일)</option>
         </select>
-      </div>
+        <span>기준으로 알려줘. ”</span>
 
-      <div class="field-box" id="boxRow">
-        <label>② 행(세로축) 기준 선택</label>
-        <select id="selRow"></select>
+        <div style="margin-top:10px; padding-top:10px; border-top:1px dashed #CBD5E1; font-size:13px; display:flex; flex-wrap:wrap; gap:16px; align-items:center;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:#334155;">
+            <input type="checkbox" id="nlExcludeOutlier" checked />
+            특이일(결항 급감일: 일 판매 30개 미만) 자동 제외
+          </label>
+          <span id="nlScopeBadge" style="font-size:12px; color:#2563EB; font-weight:700;"></span>
+        </div>
       </div>
-
-      <div class="field-box" id="boxCol">
-        <label>③ 열(가로축) 피벗 기준 선택</label>
-        <select id="selCol"></select>
-      </div>
-
-      <div class="field-box" id="boxMetric">
-        <label>④ 계산할 값(집계 방식) 선택</label>
-        <select id="selMetric">
-          <option value="sum_qty">판매수량 합계 (개)</option>
-          <option value="avg_day_qty">일평균 판매수량 (개/일)</option>
-          <option value="sum_amount">순매출액 합계 (원)</option>
-          <option value="avg_day_amount">일평균 순매출액 (원/일)</option>
-          <option value="share_qty">수량 구성비 (%)</option>
-        </select>
-      </div>
-
-      <div class="field-box">
-        <label>⑤ 대상 데이터 소스 / 월 필터</label>
-        <select id="selSource" onchange="rebuildDropdowns()"></select>
-      </div>
-
-      <div class="field-box">
-        <label>⑥ 키워드 및 특이일(결항) 필터</label>
-        <input type="text" id="txtKeyword" placeholder="메뉴/분류 키워드 (예: 김밥)" style="margin-bottom:6px;" />
-        <label style="font-weight:500; color:var(--text); display:flex; align-items:center; gap:6px; cursor:pointer;">
-          <input type="checkbox" id="chkOutlier" checked />
-          특이일(일 판매 30개 미만 결항일) 제외
-        </label>
+      <div class="nl-hint" id="nlHintText">
+        🛡️ <b>데이터 꼬임 원천 차단 설계:</b> 실제 업로드된 엑셀에 존재하는 날짜 범위·실제 메뉴/분류명·유효한 분석 기준만 선택지로 자동 생성되므로 오타나 존재하지 않는 조건으로 인한 오류·왜곡이 발생하지 않습니다.
       </div>
     </div>
 
+    <!-- [탭 2] 자유 피벗 조합 빌더 -->
+    <div id="panelPivot" style="display:none;">
+      <div class="builder-grid">
+        <div class="field-box">
+          <label>① 분석 모드 / 특수 프리셋</label>
+          <select id="selMode" onchange="onModeChange()">
+            <option value="dynamic">📊 자유 피벗 조합 (아래 행×열×값 선택)</option>
+            <option value="cross_peak" id="optCrossPeak" disabled>🔥 [교차분석] 요일×시간대 피크 히트맵 (시간대+일자 데이터 필요)</option>
+          </select>
+        </div>
+
+        <div class="field-box" id="boxRow">
+          <label>② 행(세로축) 기준 선택</label>
+          <select id="selRow"></select>
+        </div>
+
+        <div class="field-box" id="boxCol">
+          <label>③ 열(가로축) 피벗 기준 선택</label>
+          <select id="selCol"></select>
+        </div>
+
+        <div class="field-box" id="boxMetric">
+          <label>④ 계산할 값(집계 방식) 선택</label>
+          <select id="selMetric">
+            <option value="sum_qty">판매수량 합계 (개)</option>
+            <option value="avg_day_qty">일평균 판매수량 (개/일)</option>
+            <option value="sum_amount">순매출액 합계 (원)</option>
+            <option value="avg_day_amount">일평균 순매출액 (원/일)</option>
+            <option value="share_qty">수량 구성비 (%)</option>
+          </select>
+        </div>
+
+        <div class="field-box">
+          <label>⑤ 대상 데이터 소스 / 월 필터</label>
+          <select id="selSource" onchange="rebuildDropdowns()"></select>
+        </div>
+
+        <div class="field-box">
+          <label>⑥ 키워드 및 특이일(결항) 필터</label>
+          <input type="text" id="txtKeyword" placeholder="메뉴/분류 키워드 (예: 김밥)" style="margin-bottom:6px;" />
+          <label style="font-weight:500; color:var(--text); display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="chkOutlier" checked />
+            특이일(일 판매 30개 미만 결항일) 제외
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div id="nlSummaryBanner"></div>
     <div style="overflow-x:auto; max-height: 560px;" id="resultArea"></div>
   </div>
 </div>
 
 <script>
-  // =========================================================================
-  // 내부 DB 접속 설정 (사용자 화면에는 노출되거나 입력 요구하지 않음)
-  // =========================================================================
   const SUPABASE_URL = 'https://klyorhgjjnucwslxjzvf.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_XNlddIoFS66_C09Fo_TbkA_jpsGVS_p';
 
@@ -157,9 +229,10 @@
   try {
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   } catch (e) {
-    console.warn('Supabase init fallback to local mode:', e);
+    console.warn('Supabase init fallback:', e);
   }
 
+  let activeTab = 'nl';
   let storeHourly = [];
   let storeDaily = [];
   let storeGeneric = [];
@@ -169,15 +242,30 @@
   const WEEKDAYS_ORDER = ['토(SAT)', '일(SUN)', '월(MON)', '화(TUE)', '수(WED)', '목(THUR)', '금(FRI)'];
 
   window.addEventListener('DOMContentLoaded', () => {
-    // 이전에 잘못 저장된 로컬 키가 있으면 자동 정리
     localStorage.removeItem('lottegrs_sb_key');
     loadFromSupabase();
   });
+
+  function switchStep2Tab(tab) {
+    activeTab = tab;
+    document.getElementById('tabBtnNL').classList.toggle('active', tab === 'nl');
+    document.getElementById('tabBtnPivot').classList.toggle('active', tab === 'pivot');
+    document.getElementById('panelNL').style.display = (tab === 'nl') ? 'block' : 'none';
+    document.getElementById('panelPivot').style.display = (tab === 'pivot') ? 'block' : 'none';
+    document.getElementById('nlSummaryBanner').innerHTML = '';
+    document.getElementById('resultArea').innerHTML = '';
+  }
+
+  function runActiveTabQuery() {
+    if (activeTab === 'nl') executeNLQuery();
+    else executePivotQuery();
+  }
 
   async function loadFromSupabase() {
     const logEl = document.getElementById('uploadLog');
     if (!sb) {
       document.getElementById('connBadge').innerText = '🟡 로컬 분석 모드';
+      refreshAllBuilders();
       return;
     }
 
@@ -188,11 +276,9 @@
       ]);
 
       if (resH.error || resD.error) {
-        // DB 연결 오류가 나더라도 사용자에게 API 키 오류를 띄우지 않고 즉시 브라우저 내 분석 모드로 매끄럽게 전환
         document.getElementById('connBadge').innerText = '🟢 즉시 분석 준비됨';
-        updateSourceOptions();
-        rebuildDropdowns();
-        logEl.innerHTML = '✅ 준비 완료 — 상단 점선 박스를 눌러 POS 엑셀 파일을 올리시면 즉시 데이터 추출 및 피벗 가공이 가능합니다.';
+        refreshAllBuilders();
+        logEl.innerHTML = '✅ 준비 완료 — 상단 점선 박스를 눌러 POS 엑셀 파일을 올리시면 즉시 데이터 추출 및 분석이 가능합니다.';
         return;
       }
 
@@ -206,16 +292,23 @@
       }
 
       document.getElementById('connBadge').innerText = '🟢 클라우드 DB 연동됨';
-      updateSourceOptions();
-      rebuildDropdowns();
+      refreshAllBuilders();
+
       if (storeHourly.length > 0 || storeDaily.length > 0) {
-        logEl.innerHTML = `✅ 데이터 로드 완료 — <b>시간대별 ${storeHourly.length.toLocaleString()}건</b>, <b>일자별 ${storeDaily.length.toLocaleString()}건</b>이 준비되었습니다. 아래 드롭다운에서 원하는 조합을 선택해 실행하세요!`;
+        logEl.innerHTML = `✅ 데이터 로드 완료 — <b>시간대별 ${storeHourly.length.toLocaleString()}건</b>, <b>일자별 ${storeDaily.length.toLocaleString()}건</b>이 준비되었습니다. 아래 문장의 빈칸을 고른 뒤 [⚡ 검색 실행 및 표 생성]을 눌러주세요!`;
       } else {
         logEl.innerHTML = '✅ 준비 완료 — 상단 점선 박스를 눌러 POS 엑셀 파일을 선택해 주세요.';
       }
     } catch (err) {
       document.getElementById('connBadge').innerText = '🟢 즉시 분석 준비됨';
+      refreshAllBuilders();
     }
+  }
+
+  function refreshAllBuilders() {
+    updateSourceOptions();
+    rebuildDropdowns();
+    rebuildNLBuilder();
   }
 
   async function handleFiles(fileList) {
@@ -237,7 +330,6 @@
 
       if (sheetName.includes('시간대') || file.name.includes('시간대')) {
         const parsed = parseHourlySheet(rows);
-        // 브라우저 메모리에 즉시 병합 (DB 오류 여부와 무관하게 100% 즉시 조회 보장)
         mergeMemoryHourly(parsed);
         logs.push(`✅ [시간대별 양식] "${file.name}" → <b>${parsed.length.toLocaleString()}건</b> 정제 완료`);
         if (sb && parsed.length > 0) {
@@ -245,7 +337,6 @@
         }
       } else if (sheetName.includes('메뉴 제품별') || file.name.includes('일자')) {
         const parsed = parseDailySheet(rows);
-        // 브라우저 메모리에 즉시 병합
         mergeMemoryDaily(parsed);
         logs.push(`✅ [일자별 양식] "${file.name}" → <b>${parsed.length.toLocaleString()}건</b> 정제 완료`);
         if (sb && parsed.length > 0) {
@@ -258,8 +349,7 @@
       }
     }
 
-    updateSourceOptions();
-    rebuildDropdowns();
+    refreshAllBuilders();
     logEl.innerHTML = logs.join('<br/>');
   }
 
@@ -287,15 +377,10 @@
     try {
       for (let i = 0; i < records.length; i += 500) {
         const { error } = await sb.from(table).upsert(records.slice(i, i + 500), { onConflict: conflictCols });
-        if (error) {
-          // DB 저장 실패 시에도 화면에는 조용히 로컬 적재 완료로만 처리 (오류 메시지 미노출)
-          return;
-        }
+        if (error) return;
       }
       logs.push(`   ☁️ 클라우드 DB 누적 저장 완료`);
-    } catch (e) {
-      // 무시하고 로컬 메모리 데이터로 계속 진행
-    }
+    } catch (e) {}
   }
 
   function parseHourlySheet(rows) {
@@ -402,6 +487,299 @@
     return out;
   }
 
+  // =========================================================================
+  // [자연어 문장형 간편 검색] 오류 원천 차단형 슬롯 동기화 및 실행 엔진
+  // =========================================================================
+  function rebuildNLBuilder() {
+    const startEl = document.getElementById('nlStartDate');
+    const endEl = document.getElementById('nlEndDate');
+    const menuEl = document.getElementById('nlMenuFilter');
+    const dimEl = document.getElementById('nlTargetDim');
+
+    // 1. 날짜 범위 자동 잠금 (실제 적재된 최소~최대 날짜로 min/max 강제)
+    const allDates = storeDaily.map(r => r.sales_date).filter(Boolean).sort();
+    const allMonths = [...new Set([...storeDaily.map(r => r.sales_month), ...storeHourly.map(r => r.sales_month)])].filter(Boolean).sort();
+
+    if (allDates.length > 0) {
+      const minD = allDates[0];
+      const maxD = allDates[allDates.length - 1];
+      startEl.min = minD; startEl.max = maxD;
+      endEl.min = minD; endEl.max = maxD;
+      if (!startEl.value || startEl.value < minD || startEl.value > maxD) startEl.value = minD;
+      if (!endEl.value || endEl.value < minD || endEl.value > maxD) endEl.value = maxD;
+      startEl.disabled = false;
+      endEl.disabled = false;
+    } else if (allMonths.length > 0) {
+      const minD = `${allMonths[0]}-01`;
+      const maxD = `${allMonths[allMonths.length - 1]}-31`;
+      startEl.min = minD; startEl.max = maxD;
+      endEl.min = minD; endEl.max = maxD;
+      startEl.value = minD;
+      endEl.value = maxD;
+      startEl.disabled = false;
+      endEl.disabled = false;
+    } else {
+      startEl.disabled = true;
+      endEl.disabled = true;
+    }
+
+    // 2. 실제 존재하는 메뉴 / 카테고리 / 키워드 그룹만 드롭다운에 채움 (오타 원천 차단)
+    const cats = [...new Set([...storeDaily.map(r => r.category_name), ...storeHourly.map(r => r.category_name)])].filter(Boolean).sort();
+    const menus = [...new Set([...storeDaily.map(r => r.menu_name), ...storeHourly.map(r => r.menu_name)])].filter(Boolean).sort();
+
+    let menuOpts = `<option value="ALL">전체 메뉴(전 품목)</option>`;
+    // 공통 키워드 자동 추출 (김밥, 칼국수, 만두, 덮밥, 돈까스, 음료 등 실제 메뉴명에 2개 이상 포함된 단어)
+    const commonWords = ['김밥', '칼국수', '만두', '비빔밥', '국수', '떡볶이', '포장'];
+    commonWords.forEach(w => {
+      const cnt = menus.filter(m => m.includes(w)).length;
+      if (cnt >= 2) {
+        menuOpts += `<option value="KW:${w}">[${w}] 포함 메뉴 전체 (${cnt}종)</option>`;
+      }
+    });
+    cats.forEach(c => {
+      menuOpts += `<option value="CAT:${c}">[분류] ${c}</option>`;
+    });
+    menus.forEach(m => {
+      menuOpts += `<option value="MENU:${m}">${m}</option>`;
+    });
+    menuEl.innerHTML = menuOpts;
+
+    // 3. 보유 데이터에 따라 가능한 질문 대상(요일 / 시간대 / 요일×시간대 / 일자 / 메뉴)만 활성화
+    const hasD = storeDaily.length > 0;
+    const hasH = storeHourly.length > 0;
+    let dimOpts = [];
+    if (hasD && hasH) {
+      dimOpts.push(`<option value="WD_AND_HOUR">요일별 및 시간대별 (교차 피크 포함)</option>`);
+    }
+    if (hasD) {
+      dimOpts.push(`<option value="WEEKDAY">요일별 (월~일 순위)</option>`);
+      dimOpts.push(`<option value="DATE">일자별 (날짜 순위)</option>`);
+    }
+    if (hasH) {
+      dimOpts.push(`<option value="HOUR">시간대별 (00시~23시 순위)</option>`);
+    }
+    if (hasD || hasH) {
+      dimOpts.push(`<option value="MENU_RANK">인기 메뉴 TOP 순위</option>`);
+    }
+    dimEl.innerHTML = dimOpts.join('') || `<option value="">먼저 엑셀을 업로드해 주세요</option>`;
+
+    syncNLConstraints();
+  }
+
+  function syncNLConstraints() {
+    const startEl = document.getElementById('nlStartDate');
+    const endEl = document.getElementById('nlEndDate');
+    if (startEl.value && endEl.value && startEl.value > endEl.value) {
+      endEl.value = startEl.value;
+    }
+    const badge = document.getElementById('nlScopeBadge');
+    if (startEl.min && startEl.max) {
+      badge.innerText = `※ 조회 가능 기간: ${startEl.min} ~ ${startEl.max}`;
+    } else {
+      badge.innerText = '';
+    }
+  }
+
+  function filterByNLMenu(rows, filterVal) {
+    if (!filterVal || filterVal === 'ALL') return rows;
+    if (filterVal.startsWith('KW:')) {
+      const kw = filterVal.slice(3);
+      return rows.filter(r => String(r.menu_name || '').includes(kw));
+    }
+    if (filterVal.startsWith('CAT:')) {
+      const cat = filterVal.slice(4);
+      return rows.filter(r => String(r.category_name || '') === cat);
+    }
+    if (filterVal.startsWith('MENU:')) {
+      const m = filterVal.slice(5);
+      return rows.filter(r => String(r.menu_name || '') === m);
+    }
+    return rows;
+  }
+
+  function executeNLQuery() {
+    const area = document.getElementById('resultArea');
+    const banner = document.getElementById('nlSummaryBanner');
+    const startD = document.getElementById('nlStartDate').value;
+    const endD = document.getElementById('nlEndDate').value;
+    const menuVal = document.getElementById('nlMenuFilter').value;
+    const targetDim = document.getElementById('nlTargetDim').value;
+    const metric = document.getElementById('nlMetric').value;
+    const excludeOutlier = document.getElementById('nlExcludeOutlier').checked;
+
+    if (!targetDim) {
+      alert('먼저 상단에서 POS 엑셀 파일을 업로드해 주세요.');
+      return;
+    }
+
+    const menuLabel = document.getElementById('nlMenuFilter').selectedOptions[0].text;
+    const isAmt = metric.includes('amount');
+    const isAvg = metric.includes('avg');
+    const unit = isAmt ? '원' : '개';
+
+    // 기간 필터링된 일자별 데이터
+    let dRows = storeDaily.filter(r => (!startD || r.sales_date >= startD) && (!endD || r.sales_date <= endD));
+    // 결항 급감일 제외 기준(전체 일 판매 30개 미만 날짜 식별)
+    const globalDayTotals = {};
+    dRows.forEach(r => { globalDayTotals[r.sales_date] = (globalDayTotals[r.sales_date] || 0) + (r.qty || 0); });
+    const validDateSet = new Set(Object.keys(globalDayTotals).filter(d => !excludeOutlier || globalDayTotals[d] >= 30));
+    dRows = dRows.filter(r => validDateSet.has(r.sales_date));
+    dRows = filterByNLMenu(dRows, menuVal);
+
+    // 기간 월 범위 내 시간대별 데이터
+    const startM = startD ? startD.slice(0, 7) : '0000-00';
+    const endM = endD ? endD.slice(0, 7) : '9999-99';
+    let hRows = storeHourly.filter(r => r.sales_month >= startM && r.sales_month <= endM);
+    hRows = filterByNLMenu(hRows, menuVal);
+
+    if (targetDim === 'WEEKDAY') {
+      const wdAgg = {};
+      const wdDateSets = {};
+      WEEKDAYS_ORDER.forEach(w => { wdAgg[w] = { qty: 0, amount: 0 }; wdDateSets[w] = new Set(); });
+
+      dRows.forEach(r => {
+        const w = r.weekday_name;
+        if (!wdAgg[w]) return;
+        wdAgg[w].qty += r.qty;
+        wdAgg[w].amount += r.amount;
+        wdDateSets[w].add(r.sales_date);
+      });
+
+      const list = WEEKDAYS_ORDER.map(w => {
+        const days = Math.max(wdDateSets[w].size, 1);
+        const val = isAvg
+          ? (isAmt ? Math.round(wdAgg[w].amount / days) : Number((wdAgg[w].qty / days).toFixed(1)))
+          : (isAmt ? wdAgg[w].amount : wdAgg[w].qty);
+        return { '요일': w, '집계일수(일)': wdDateSets[w].size, '총판매수량(개)': wdAgg[w].qty, '총순매출(원)': wdAgg[w].amount, '기준값': val };
+      }).sort((a, b) => b['기준값'] - a['기준값']);
+
+      const top = list[0];
+      banner.innerHTML = `💡 분석 결과: <b>${startD} ~ ${endD}</b> 기간 동안 <b>${menuLabel}</b>이(가) 가장 많이 팔린 요일은 <b>1위 ${top['요일']} (${top['기준값'].toLocaleString()}${unit})</b>, 2위 ${list[1]['요일']} (${list[1]['기준값'].toLocaleString()}${unit}) 순입니다.`;
+      renderRankedTable(list, ['순위', '요일', '집계일수(일)', '총판매수량(개)', '총순매출(원)', '기준값']);
+
+    } else if (targetDim === 'HOUR') {
+      const validDays = Math.max(validDateSet.size || (new Set(hRows.map(r => r.sales_month)).size * 30), 1);
+      const hAgg = Array.from({ length: 24 }, (_, h) => ({ hour: h, qty: 0, amount: 0 }));
+      hRows.forEach(r => {
+        hAgg[r.hour_slot].qty += r.qty;
+        hAgg[r.hour_slot].amount += r.amount;
+      });
+
+      const list = hAgg.filter(x => x.qty > 0 || x.amount > 0).map(x => {
+        const hLabel = `${String(x.hour).padStart(2,'0')}:00~${String(x.hour+1).padStart(2,'0')}:00`;
+        const val = isAvg
+          ? (isAmt ? Math.round(x.amount / validDays) : Number((x.qty / validDays).toFixed(1)))
+          : (isAmt ? x.amount : x.qty);
+        return { '시간대': hLabel, '총판매수량(개)': x.qty, '총순매출(원)': x.amount, '기준값': val };
+      }).sort((a, b) => b['기준값'] - a['기준값']);
+
+      if (!list.length) {
+        banner.innerHTML = '';
+        area.innerHTML = '<div class="status-box">선택한 조건에 해당하는 판매 기록이 없습니다.</div>';
+        return;
+      }
+      const top = list[0];
+      banner.innerHTML = `💡 분석 결과: 선택한 기간 동안 <b>${menuLabel}</b>이(가) 가장 많이 팔린 시간대는 <b>1위 ${top['시간대']} (${top['기준값'].toLocaleString()}${unit})</b>${list[1] ? `, 2위 ${list[1]['시간대']} (${list[1]['기준값'].toLocaleString()}${unit})` : ''} 순입니다.`;
+      renderRankedTable(list, ['순위', '시간대', '총판매수량(개)', '총순매출(원)', '기준값']);
+
+    } else if (targetDim === 'WD_AND_HOUR') {
+      // 요일 × 시간대 교차 순위 및 매트릭스 동시 도출
+      const wdAgg = {}, wdDateSets = {};
+      WEEKDAYS_ORDER.forEach(w => { wdAgg[w] = 0; wdDateSets[w] = new Set(); });
+      dRows.forEach(r => {
+        const val = isAmt ? r.amount : r.qty;
+        wdAgg[r.weekday_name] = (wdAgg[r.weekday_name] || 0) + val;
+        wdDateSets[r.weekday_name]?.add(r.sales_date);
+      });
+
+      const hAgg = Array(24).fill(0);
+      hRows.forEach(r => { hAgg[r.hour_slot] += (isAmt ? r.amount : r.qty); });
+      const totH = hAgg.reduce((a, b) => a + b, 0) || 1;
+
+      let bestSlot = { wd: '', hLabel: '', val: -1 };
+      lastTableMatrix = [];
+      let html = `<table><thead><tr><th>시간대</th>` + WEEKDAYS_ORDER.map(w => `<th>${w}</th>`).join('') + `</tr></thead><tbody>`;
+
+      for (let h = 6; h <= 20; h++) {
+        const hLabel = `${String(h).padStart(2,'0')}:00~${String(h+1).padStart(2,'0')}:00`;
+        const share = hAgg[h] / totH;
+        const rowObj = { '시간대': hLabel };
+        html += `<tr><td style="font-weight:700;">${hLabel}</td>`;
+
+        WEEKDAYS_ORDER.forEach(w => {
+          const days = Math.max(wdDateSets[w].size, 1);
+          const baseWd = isAvg ? (wdAgg[w] / days) : wdAgg[w];
+          const est = isAmt ? Math.round(baseWd * share) : Number((baseWd * share).toFixed(1));
+          rowObj[w] = est;
+          if (est > bestSlot.val) bestSlot = { wd: w, hLabel, val: est };
+          html += `<td>${est.toLocaleString()}</td>`;
+        });
+        html += '</tr>';
+        lastTableMatrix.push(rowObj);
+      }
+      html += '</tbody></table>';
+
+      // 최고 요일 찾기
+      const bestWd = WEEKDAYS_ORDER.map(w => ({
+        w,
+        v: isAvg ? (wdAgg[w] / Math.max(wdDateSets[w].size, 1)) : wdAgg[w]
+      })).sort((a, b) => b.v - a.v)[0];
+
+      banner.innerHTML = `💡 분석 결과: <b>${startD} ~ ${endD}</b> 동안 <b>${menuLabel}</b>은(는) <b>${bestWd.w}</b>에 가장 많이 팔렸으며, 요일×시간대 교차 피크 1위는 <b>${bestSlot.wd} ${bestSlot.hLabel} (${bestSlot.val.toLocaleString()}${unit})</b>입니다.`;
+      area.innerHTML = html;
+
+    } else if (targetDim === 'DATE') {
+      const dMap = {};
+      dRows.forEach(r => {
+        if (!dMap[r.sales_date]) dMap[r.sales_date] = { date: r.sales_date, wd: r.weekday_name, qty: 0, amount: 0 };
+        dMap[r.sales_date].qty += r.qty;
+        dMap[r.sales_date].amount += r.amount;
+      });
+      const list = Object.values(dMap).map(x => ({
+        '일자': x.date, '요일': x.wd, '총판매수량(개)': x.qty, '총순매출(원)': x.amount,
+        '기준값': isAmt ? x.amount : x.qty
+      })).sort((a, b) => b['기준값'] - a['기준값']);
+
+      if (!list.length) { banner.innerHTML = ''; area.innerHTML = '<div class="status-box">조회된 일자 데이터가 없습니다.</div>'; return; }
+      const top = list[0];
+      banner.innerHTML = `💡 분석 결과: <b>${menuLabel}</b>이(가) 가장 많이 팔린 날은 <b>1위 ${top['일자']} ${top['요일']} (${top['기준값'].toLocaleString()}${unit})</b>입니다.`;
+      renderRankedTable(list, ['순위', '일자', '요일', '총판매수량(개)', '총순매출(원)', '기준값']);
+
+    } else if (targetDim === 'MENU_RANK') {
+      const srcRows = dRows.length > 0 ? dRows : hRows;
+      const validDays = Math.max(validDateSet.size || 30, 1);
+      const mMap = {};
+      srcRows.forEach(r => {
+        if (!mMap[r.menu_name]) mMap[r.menu_name] = { cat: r.category_name, menu: r.menu_name, qty: 0, amount: 0 };
+        mMap[r.menu_name].qty += r.qty;
+        mMap[r.menu_name].amount += r.amount;
+      });
+      const list = Object.values(mMap).map(x => ({
+        '분류': x.cat, '메뉴명': x.menu, '총판매수량(개)': x.qty, '총순매출(원)': x.amount,
+        '기준값': isAvg ? (isAmt ? Math.round(x.amount / validDays) : Number((x.qty / validDays).toFixed(1))) : (isAmt ? x.amount : x.qty)
+      })).sort((a, b) => b['기준값'] - a['기준값']);
+
+      if (!list.length) { banner.innerHTML = ''; area.innerHTML = '<div class="status-box">조회된 메뉴 데이터가 없습니다.</div>'; return; }
+      const top = list[0];
+      banner.innerHTML = `💡 분석 결과: 해당 조건에서 가장 많이 팔린 메뉴는 <b>1위 ${top['메뉴명']} (${top['기준값'].toLocaleString()}${unit})</b>${list[1] ? `, 2위 ${list[1]['메뉴명']} (${list[1]['기준값'].toLocaleString()}${unit})` : ''} 순입니다.`;
+      renderRankedTable(list, ['순위', '분류', '메뉴명', '총판매수량(개)', '총순매출(원)', '기준값']);
+    }
+  }
+
+  function renderRankedTable(list, cols) {
+    lastTableMatrix = list.map((item, idx) => ({ '순위': idx + 1, ...item }));
+    let html = `<table><thead><tr>` + cols.map(c => `<th>${c}</th>`).join('') + `</tr></thead><tbody>`;
+    lastTableMatrix.forEach((row, idx) => {
+      const rowCls = idx === 0 ? 'heat-high' : (idx < 3 ? 'heat-mid' : '');
+      html += `<tr class="${rowCls}">` + cols.map(c => `<td>${typeof row[c] === 'number' ? row[c].toLocaleString() : row[c]}</td>`).join('') + `</tr>`;
+    });
+    html += `</tbody></table>`;
+    document.getElementById('resultArea').innerHTML = html;
+  }
+
+  // =========================================================================
+  // [자유 피벗 조합 빌더]
+  // =========================================================================
   function updateSourceOptions() {
     const sel = document.getElementById('selSource');
     const prev = sel.value;
@@ -479,6 +857,7 @@
   }
 
   function executePivotQuery() {
+    document.getElementById('nlSummaryBanner').innerHTML = '';
     const mode = document.getElementById('selMode').value;
     const excludeOutlier = document.getElementById('chkOutlier').checked;
     const kw = document.getElementById('txtKeyword').value.trim();
@@ -675,7 +1054,7 @@
   }
 
   function exportExcel() {
-    if (!lastTableMatrix.length) return alert('먼저 [⚡ 쿼리 실행 및 표 생성] 버튼을 눌러주세요.');
+    if (!lastTableMatrix.length) return alert('먼저 [⚡ 검색 실행 및 표 생성] 버튼을 눌러주세요.');
     const ws = XLSX.utils.json_to_sheet(lastTableMatrix);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'POS_가공결과');
